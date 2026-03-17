@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Casino AAA Demo</title>
+<style>
+:root{
+--bg:#070b14;
+--card:#111827;
+--accent:#00eaff;
+--gold:#c9a84f;
+--win:#0f0;
+--lose:#f00;
+}
+
+body{margin:0;font-family:Inter,system-ui;background:radial-gradient(circle,#0b1220,#02040a);color:white;}
+header{display:flex;justify-content:space-between;align-items:center;padding:15px;background:rgba(0,0,0,0.6);backdrop-filter:blur(10px);border-bottom:1px solid #222;}
+.logo{color:var(--gold);font-weight:bold;letter-spacing:2px;}
+.balance{color:var(--accent);}
+.controls button{margin-left:5px;background:#0c111f;border:1px solid #1f2937;color:white;padding:6px 10px;border-radius:6px;cursor:pointer;}
+.controls button:hover{border-color:var(--accent);}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:20px;padding:20px;}
+.card{background:var(--card);padding:30px;border-radius:14px;transition:.3s;cursor:pointer;text-align:center;}
+.card:hover{transform:translateY(-8px);box-shadow:0 0 30px #00eaff55;}
+.page{display:none;padding:20px;}
+.page.active{display:block;}
+.reels{display:flex;gap:10px;justify-content:center;font-size:50px;height:70px;overflow:hidden;}
+.reel{width:60px;text-align:center;transition:transform .6s cubic-bezier(.2,.8,.2,1);}
+canvas{display:block;margin:auto;border-radius:50%;background:#111;margin-top:20px;}
+.cards{display:flex;gap:10px;margin:10px 0;}
+button.gamebtn{margin-top:10px;}
+.win{animation:winFlash .5s alternate 4;}
+@keyframes winFlash{from{box-shadow:0 0 10px var(--win)}to{box-shadow:0 0 30px var(--win)}}
+.lose{animation:loseFlash .5s alternate 4;}
+@keyframes loseFlash{from{box-shadow:0 0 10px var(--lose)}to{box-shadow:0 0 30px var(--lose)}}
+footer{text-align:center;font-size:12px;color:#777;padding:10px;}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">CASINO AAA</div>
+<div class="balance">Balance: <span id="balance"></span></div>
+<div class="controls">
+<button id="add">+1000</button>
+<button id="reset">Reset</button>
+<button id="sound">Sound</button>
+</div>
+</header>
+
+<main id="app"></main>
+<footer>Nur zum Spaß – kein Echtgeld</footer>
+
+<script>
+// ===== STATE =====
+const State={balance:parseInt(localStorage.getItem("balance"))||1000,sound:true};
+function save(){localStorage.setItem("balance",State.balance);updateBalance();}
+function updateBalance(){balance.innerText=State.balance;}
+window.addEventListener("storage",()=>{State.balance=parseInt(localStorage.getItem("balance"));updateBalance();});
+document.getElementById("add").onclick=()=>{State.balance+=1000;save();}
+document.getElementById("reset").onclick=()=>{State.balance=1000;save();}
+document.getElementById("sound").onclick=()=>{State.sound=!State.sound;};
+
+// ===== ROUTER =====
+const routes={};
+function route(path,view){routes[path]=view;}
+function navigate(path){history.pushState({}, "", path); render();}
+window.onpopstate=render;
+function render(){const path=location.pathname||"/";const view=routes[path]||routes["/"];document.getElementById("app").innerHTML=view();}
+
+// ===== LOBBY =====
+route("/",()=>`<div class="grid">
+<div class="card" onclick="navigate('/slots')">Slots</div>
+<div class="card" onclick="navigate('/roulette')">Roulette</div>
+<div class="card" onclick="navigate('/blackjack')">Blackjack</div>
+<div class="card" onclick="navigate('/crash')">Crash</div>
+</div>`);
+
+// ===== SOUND =====
+let audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+function beep(f=400,d=0.15){if(!State.sound)return;let o=audioCtx.createOscillator(),g=audioCtx.createGain();o.connect(g);g.connect(audioCtx.destination);o.frequency.value=f;o.start();g.gain.setValueAtTime(0.2,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+d);o.stop(audioCtx.currentTime+d);}
+
+// ===== SLOTS =====
+route("/slots",()=>`
+<button onclick="navigate('/')">← Lobby</button>
+<h2>Slots</h2>
+<input id="bet" value="10">
+<div class="reels"><div id="r1" class="reel">A</div><div id="r2" class="reel">A</div><div id="r3" class="reel">A</div></div>
+<button class="gamebtn" onclick="spinSlots()">Spin</button>
+<div id="slotResult"></div>
+`);
+function spinSlots(){
+let bet=parseInt(document.getElementById("bet").value);if(bet>State.balance)return;
+let symbols=["A","B","C","D","E"];
+let r=[r1,r2,r3],final=[];
+r.forEach((el,i)=>{let val=symbols[Math.floor(Math.random()*symbols.length)];el.style.transform="translateY(-100px)";setTimeout(()=>{el.innerText=val;el.style.transform="translateY(0)";final[i]=val;},300);});
+setTimeout(()=>{if(final[0]===final[1]&&final[1]===final[2]){State.balance+=bet*5;slotResult.innerText="WIN";slotResult.className="win";beep(800);}else{State.balance-=bet;slotResult.innerText="LOSE";slotResult.className="lose";beep(200);}save();},700);
+
+// ===== ROULETTE =====
+route("/roulette",()=>`
+<button onclick="navigate('/')">← Lobby</button>
+<h2>Roulette</h2>
+<input id="roulBet" value="10">
+<select id="roulChoice"><option value="red">Red</option><option value="black">Black</option></select>
+<canvas id="wheel" width="300" height="300"></canvas>
+<button class="gamebtn" onclick="spinRoulette()">Spin</button>
+<div id="roulResult"></div>
+`);
+function drawWheel(ctx,angle){ctx.clearRect(0,0,300,300);ctx.save();ctx.translate(150,150);ctx.rotate(angle);for(let i=0;i<36;i++){ctx.beginPath();ctx.arc(0,0,140,i*Math.PI/18,(i+1)*Math.PI/18);ctx.lineTo(0,0);ctx.fillStyle=i%2?"red":"black";ctx.fill();}ctx.restore();}
+function spinRoulette(){let canvas=document.getElementById("wheel");let ctx=canvas.getContext("2d");let angle=0;let target=Math.random()*10;let t=0;function anim(){t+=0.02;let eased=1-Math.pow(1-t,3);angle=target*eased;drawWheel(ctx,angle);if(t<1)requestAnimationFrame(anim);else resolveRoulette();}function resolveRoulette(){let bet=parseInt(document.getElementById("roulBet").value);let choice=document.getElementById("roulChoice").value;let win=Math.random()>0.5?"red":"black";if(win===choice){State.balance+=bet;roulResult.innerText="WIN";roulResult.className="win";beep(700);}else{State.balance-=bet;roulResult.innerText="LOSE";roulResult.className="lose";beep(150);}save();}anim();}
+
+// ===== BLACKJACK =====
+route("/blackjack",()=>`
+<button onclick="navigate('/')">← Lobby</button>
+<h2>Blackjack</h2>
+<input id="bjBet" value="10">
+<div>Dealer:<div id="dealer" class="cards"></div></div>
+<div>Player:<div id="player" class="cards"></div></div>
+<button class="gamebtn" onclick="startBJ()">Start</button>
+<button class="gamebtn" onclick="hit()">Hit</button>
+<button class="gamebtn" onclick="stand()">Stand</button>
+<div id="bjResult"></div>
+`);
+let bjPlayer=[],bjDealer=[],bjActive=false;
+function drawCard(){let v=Math.floor(Math.random()*13)+1;return v>10?10:v;}
+function sum(hand){let s=hand.reduce((a,b)=>a+b,0);let aces=hand.filter(x=>x===1).length;while(aces>0 && s+10<=21){s+=10;aces--;}return s;}
+function renderBJ(){dealer.innerText=bjDealer.join(", ");player.innerText=bjPlayer.join(", ");}
+function startBJ(){bjPlayer=[drawCard(),drawCard()];bjDealer=[drawCard(),drawCard()];bjActive=true;renderBJ();}
+function hit(){if(!bjActive)return;bjPlayer.push(drawCard());renderBJ();if(sum(bjPlayer)>21)endBJ();}
+function stand(){while(sum(bjDealer)<17)bjDealer.push(drawCard());endBJ();}
+function endBJ(){bjActive=false;let bet=parseInt(document.getElementById("bjBet").value);if(sum(bjPlayer)>21||(sum(bjDealer)<=21 && sum(bjDealer)>sum(bjPlayer))){State.balance-=bet;bjResult.innerText="LOSE";bjResult.className="lose";beep(150);}else{State.balance+=bet;bjResult.innerText="WIN";bjResult.className="win";beep(800);}save();}
+
+// ===== CRASH =====
+route("/crash",()=>`
+<button onclick="navigate('/')">← Lobby</button>
+<h2>Crash</h2>
+<button class="gamebtn" onclick="startCrash()">Start</button>
+<canvas id="crashCanvas" width="300" height="100" style="background:#111;margin-top:10px;"></canvas>
+<div id="crashResult"></div>
+`);
+let crashX=0,crashY=50,crashActive=false,crashMult=1;
+function startCrash(){crashX=0;crashMult=1;crashActive=true;crashResult.innerText="";animateCrash();}
+function animateCrash(){if(!crashActive)return;let c=crashCanvas.getContext("2d");c.clearRect(0,0,300,100);c.beginPath();c.moveTo(0,100);c.lineTo(crashX,100-crashMult*20);c.strokeStyle="#0f0";c.stroke();crashX+=2;crashMult+=0.02;if(Math.random()<0.005||crashX>300){crashActive=false;crashResult.innerText="Crashed at x="+crashX;beep(500);save();}else requestAnimationFrame(animateCrash);}
+render();
+updateBalance();
+</script>
+</body>
+</html>
